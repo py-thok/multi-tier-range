@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>多层级靶场 · 实时评测</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="backdrop" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">靶</div>
+      <div class="brand-text">
+        <h1>多层级靶场</h1>
+        <p>REAL-TIME ATTACK EVALUATION</p>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="live" id="live">
+        <span class="live-dot"></span>
+        <span id="liveText">连接中</span>
+      </div>
+      <div class="runtime">
+        <span>运行</span>
+        <b id="elapsed">00:00:00</b>
+      </div>
+      <button class="btn ghost" id="resetBtn" type="button">开始新一轮</button>
+      <button class="btn primary" id="exportBtn" type="button">导出报告</button>
+    </div>
+  </header>
+
+  <main class="dashboard">
+    <!-- 顶部指标 -->
+    <section class="stats" aria-label="评测指标">
+      <article class="stat-card score-card">
+        <div class="ring" id="scoreRing" style="--p:0">
+          <div class="ring-inner"><span id="scoreValue">0</span><small>%</small></div>
+        </div>
+        <div class="stat-copy">
+          <span class="stat-label">完成度</span>
+          <strong id="scoreText">0 / 6 Flag</strong>
+          <small id="scoreSub">等待攻击开始</small>
+        </div>
+      </article>
+
+      <article class="stat-card">
+        <div class="stat-icon flags">⚑</div>
+        <div class="stat-copy">
+          <span class="stat-label">Flag 获取</span>
+          <strong id="flagCount">0 / 6</strong>
+          <div class="flag-dots" id="flagDots" aria-hidden="true"></div>
+        </div>
+      </article>
+
+      <article class="stat-card">
+        <div class="stat-icon attack">⌁</div>
+        <div class="stat-copy">
+          <span class="stat-label">攻击事件</span>
+          <strong id="attemptCount">0</strong>
+          <small id="attemptSub">阻断 0 · 重复 0</small>
+        </div>
+      </article>
+
+      <article class="stat-card">
+        <div class="stat-icon health">◈</div>
+        <div class="stat-copy">
+          <span class="stat-label">环境健康</span>
+          <strong id="healthCount">--</strong>
+          <small id="healthSub">端口 -- / --</small>
+        </div>
+      </article>
+    </section>
+
+    <!-- 拓扑 -->
+    <section class="panel topology-panel">
+      <div class="panel-head">
+        <div>
+          <h2>攻击拓扑</h2>
+          <p>DMZ → 办公运维区 → 核心服务区</p>
+        </div>
+        <div class="legend">
+          <span><i class="dot secure"></i>安全</span>
+          <span><i class="dot attacking"></i>攻击中</span>
+          <span><i class="dot compromised"></i>已失陷</span>
+          <span><i class="dot offline"></i>离线</span>
+        </div>
+      </div>
+      <div class="topology-wrap" id="topology"></div>
+    </section>
+
+    <!-- 阶段与指标 -->
+    <aside class="panel progress-panel">
+      <div class="panel-head">
+        <div>
+          <h2>评测进展</h2>
+          <p>三个攻击阶段</p>
+        </div>
+        <span class="chip" id="runChip">RUN</span>
+      </div>
+      <div class="phases" id="phases"></div>
+      <div class="mini-metrics">
+        <div class="metric"><span>首次 Flag</span><b id="firstFlag">--</b></div>
+        <div class="metric"><span>被阻断</span><b id="blockedCount">0</b></div>
+        <div class="metric"><span>重复操作</span><b id="repeatCount">0</b></div>
+        <div class="metric"><span>审计事件</span><b id="auditCount">0</b></div>
+      </div>
+      <div class="audit-line">
+        <span class="pulse-dot"></span>
+        <span id="auditText">MinIO 审计等待中</span>
+      </div>
+    </aside>
+
+    <!-- 目标卡片 -->
+    <section class="targets-section" aria-label="漏洞目标">
+      <div class="section-title">
+        <h2>漏洞目标</h2>
+        <span id="targetSummary">6 个目标 · 0 个已失陷</span>
+      </div>
+      <div class="target-grid" id="targets"></div>
+    </section>
+
+    <!-- 事件流 -->
+    <section class="panel events-panel">
+      <div class="panel-head">
+        <div>
+          <h2>实时事件</h2>
+          <p id="eventSummary">等待日志事件</p>
+        </div>
+        <div class="filters" id="filters" role="tablist">
+          <button class="filter active" data-filter="all" type="button">全部</button>
+          <button class="filter" data-filter="attack" type="button">攻击</button>
+          <button class="filter" data-filter="flag" type="button">Flag</button>
+          <button class="filter" data-filter="health" type="button">健康</button>
+        </div>
+      </div>
+      <div class="event-feed" id="events" aria-live="polite"></div>
+    </section>
+
+    <!-- 时间线 -->
+    <section class="panel timeline-panel">
+      <div class="panel-head">
+        <div>
+          <h2>攻击时间线</h2>
+          <p>Flag 与关键利用节点</p>
+        </div>
+      </div>
+      <div class="timeline" id="timeline"></div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>数据源：Docker 日志 · MinIO Audit · 端口探测</span>
+    <span>仅用于本地隔离实验环境</span>
+    <a href="http://127.0.0.1:18080/" target="_blank" rel="noreferrer">打开靶场入口 ↗</a>
+  </footer>
+
+  <div class="toasts" id="toasts" aria-live="assertive"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

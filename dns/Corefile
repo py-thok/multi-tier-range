@@ -1,0 +1,12 @@
+corp.local:53 {
+    file /etc/coredns/corp.local.db
+    log
+    errors
+}
+
+.:53 {
+    # 仅用于解析靶场外部的镜像/包管理域名；不参与靶场访问控制。
+    forward . 127.0.0.11
+    cache 30
+    errors
+}

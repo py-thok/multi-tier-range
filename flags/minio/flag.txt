@@ -1,0 +1,1 @@
+FLAG{minio01_weak_credentials_backup_bucket}
