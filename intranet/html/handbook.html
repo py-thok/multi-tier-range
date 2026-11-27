@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>运维接入手册 - Corp IT</title>
+  <style>
+    body { font-family: "Segoe UI", "Microsoft YaHei", Arial, sans-serif; max-width: 900px; margin: 32px auto; padding: 0 24px; color: #243b53; line-height: 1.7; }
+    h1 { border-bottom: 3px solid #1f6f4a; padding-bottom: 8px; }
+    h2 { margin-top: 28px; color: #1f6f4a; }
+    code, pre { background: #eef1f4; border-radius: 4px; }
+    code { padding: 2px 6px; }
+    pre { padding: 12px 14px; overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border: 1px solid #d9e2ec; padding: 8px 10px; text-align: left; }
+    th { background: #f0f4f8; }
+  </style>
+</head>
+<body>
+  <h1>运维接入手册</h1>
+  <p>版本 3.2 · 最后更新：2026-10 · 适用范围：corp.local 内部环境</p>
+
+  <h2>1. 网络分区</h2>
+  <table>
+    <tr><th>区域</th><th>网段</th><th>用途</th></tr>
+    <tr><td>DMZ</td><td>10.92.10.0/24</td><td>对外入口、跳板机</td></tr>
+    <tr><td>办公运维区</td><td>10.92.20.0/24</td><td>门户、研发、邮件、工作站</td></tr>
+    <tr><td>核心服务区</td><td>10.92.30.0/24</td><td>目录、数据库、缓存、文件、对象存储</td></tr>
+  </table>
+
+  <h2>2. 接入方式</h2>
+  <p>所有跨区维护必须经跳板机：</p>
+  <pre>ssh jumpop@10.92.10.20
+# 跳板账号口令由 ops 通过邮件下发，禁止复用个人口令</pre>
+  <p>工作站在办公区，已配置到核心区的静态路由，可直接测试内部服务。</p>
+
+  <h2>3. 常用服务</h2>
+  <pre>GitLab      http://gitlab.corp.local
+Solr Admin  http://solr01.corp.local:8983/solr/
+LDAP        ldap://ldap01.corp.local:389
+MariaDB     db01.corp.local:3306
+CouchDB     http://couchdb01.corp.local:5984
+FTP         ftp://ftp01.corp.local
+MinIO       http://minio01.corp.local:9000  (Console :9001)</pre>
+
+  <h2>4. 变更与备份</h2>
+  <p>MinIO 四节点集群承担业务备份，桶 <code>public</code> 对外只读，桶 <code>backup</code> 仅运维账号可写。
+     备份保留策略见 <a href="downloads/backup-policy.txt">backup-policy.txt</a>。</p>
+
+  <h2>5. 安全要求</h2>
+  <ul>
+    <li>禁止将内部端口直接映射到宿主机；统一经跳板机或 SSH 隧道访问。</li>
+    <li>入口 Web 服务仅对外开放 80 端口，容器出口限制在 10.92.0.0/16。</li>
+    <li>发现异常请联系 security@corp.local，并保留现场证据。</li>
+  </ul>
+</body>
+</html>

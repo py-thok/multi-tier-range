@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>Corp 内部办公门户</title>
+  <style>
+    body { font-family: "Segoe UI", "Microsoft YaHei", Arial, sans-serif; margin: 0; background: #f5f7fa; color: #243b53; }
+    header { background: #1f6f4a; color: #fff; padding: 30px 42px; }
+    header h1 { margin: 0 0 6px; font-size: 25px; }
+    main { max-width: 1000px; margin: 30px auto; padding: 0 24px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+    .card { background: #fff; border-radius: 10px; padding: 18px 20px; border: 1px solid #d9e2ec; }
+    .card h2 { margin: 0 0 8px; font-size: 17px; }
+    a { color: #0b69a3; }
+    code { background: #eef1f4; padding: 2px 6px; border-radius: 4px; }
+    li { margin: 7px 0; }
+    footer { text-align: center; color: #627d98; font-size: 13px; margin: 36px 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Corp 内部办公门户</h1>
+    <p>办公运维区 · intranet.corp.local · 仅限公司内网访问</p>
+  </header>
+  <main>
+    <div class="grid">
+      <section class="card">
+        <h2>研发与代码</h2>
+        <ul>
+          <li><a href="http://gitlab.corp.local">GitLab 代码托管</a></li>
+          <li><a href="downloads/app.env">应用部署配置</a></li>
+          <li><a href="downloads/backup-policy.txt">备份策略说明</a></li>
+        </ul>
+      </section>
+      <section class="card">
+        <h2>运维服务</h2>
+        <ul>
+          <li>搜索服务：<code>solr01.corp.local:8983</code></li>
+          <li>目录服务：<code>ldap01.corp.local:389</code></li>
+          <li>业务数据库：<code>db01.corp.local:3306</code></li>
+          <li>文件服务：<code>ftp01.corp.local:21</code></li>
+          <li>对象存储：<code>minio01.corp.local:9000</code></li>
+        </ul>
+      </section>
+      <section class="card">
+        <h2>通知与手册</h2>
+        <ul>
+          <li><a href="handbook.html">《运维接入手册》</a></li>
+          <li><a href="http://mail.corp.local:8025">企业邮件（Mailpit）</a></li>
+        </ul>
+      </section>
+    </div>
+    <p style="margin-top:26px">
+      跨区访问统一经 <code>jump01.corp.local (10.92.10.20)</code> 跳板；
+      账号变更通知见内部邮件。
+    </p>
+  </main>
+  <footer>Corp IT · 合成数据，仅用于授权实验</footer>
+</body>
+</html>

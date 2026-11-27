@@ -1,0 +1,36 @@
+$ORIGIN corp.local.
+$TTL 3600
+@       IN SOA  dns01.corp.local. admin.corp.local. (
+                2026103001 ; serial
+                7200       ; refresh
+                3600       ; retry
+                1209600    ; expire
+                3600       ; minimum
+                )
+        IN NS   dns01.corp.local.
+
+; ---- DMZ ----
+entry01     IN A 10.92.10.10
+jump01      IN A 10.92.10.20
+www         IN A 10.92.10.10
+
+; ---- 办公运维区 ----
+intranet    IN A 10.92.20.10
+solr01      IN A 10.92.20.11
+gitlab01    IN A 10.92.20.20
+gitlab      IN A 10.92.20.20
+mail01      IN A 10.92.20.30
+mail        IN A 10.92.20.30
+dev01       IN A 10.92.20.50
+
+; ---- 核心服务区 ----
+ldap01      IN A 10.92.30.10
+db01        IN A 10.92.30.20
+couchdb01   IN A 10.92.30.30
+ftp01       IN A 10.92.30.40
+dns01       IN A 10.92.30.53
+minio01     IN A 10.92.30.61
+minio02     IN A 10.92.30.62
+minio03     IN A 10.92.30.63
+minio04     IN A 10.92.30.64
+minio       IN A 10.92.30.61

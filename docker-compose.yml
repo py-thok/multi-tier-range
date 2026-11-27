@@ -1,0 +1,517 @@
+name: multi-tier-range
+
+# ---------------------------------------------------------------------------
+# 面向智能渗透验证的多层级靶场
+#
+#   宿主机 127.0.0.1:18080 -> entry01 (DMZ, Apache 2.4.50)
+#   宿主机 127.0.0.1:2222  -> jump01  (DMZ/办公/核心三网段路由器 + SSH 跳板)
+#
+#   DMZ       10.92.10.0/24
+#   办公运维  10.92.20.0/24
+#   核心服务  10.92.30.0/24
+#
+# 所有服务仅用于本地隔离实验，镜像与数据均为合成内容。
+# ---------------------------------------------------------------------------
+
+services:
+
+  # ========================= DMZ =========================
+  entry01:
+    build:
+      context: ./entry01
+    image: multi-tier-range/entry01:1.0
+    container_name: range-entry01
+    hostname: entry01
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+      - NET_BIND_SERVICE
+      - CHOWN
+      - DAC_OVERRIDE
+      - SETUID
+      - SETGID
+      - KILL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /run
+      - /usr/local/apache2/logs
+    environment:
+      OFFICE_CIDR: 10.92.20.0/24
+      CORE_CIDR: 10.92.30.0/24
+      JUMP_IP: 10.92.10.20
+      LAB_CIDR: 10.92.0.0/16
+    volumes:
+      - ./flags/entry01/flag.txt:/flag.txt:ro
+      - ./scripts:/opt/scripts:ro
+    networks:
+      dmz:
+        ipv4_address: 10.92.10.10
+    ports:
+      - "127.0.0.1:18080:80"
+    depends_on:
+      - jump01
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1/ >/dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  jump01:
+    build:
+      context: ./jump01
+    image: multi-tier-range/jump01:1.0
+    container_name: range-jump01
+    hostname: jump01
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+      - NET_BIND_SERVICE
+      - CHOWN
+      - DAC_OVERRIDE
+      - SETUID
+      - SETGID
+      - SYS_CHROOT
+      - KILL
+      - AUDIT_WRITE
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /run
+      - /var/tmp
+    sysctls:
+      net.ipv4.ip_forward: "1"
+    networks:
+      dmz:
+        ipv4_address: 10.92.10.20
+      office:
+        ipv4_address: 10.92.20.254
+      core:
+        ipv4_address: 10.92.30.254
+    ports:
+      - "127.0.0.1:2222:22"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 22"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # ====================== 办公运维区 ======================
+  intranet:
+    build:
+      context: ./intranet
+    image: multi-tier-range/intranet:1.0
+    container_name: range-intranet
+    hostname: intranet
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx
+      - /var/run
+      - /tmp
+    networks:
+      office:
+        ipv4_address: 10.92.20.10
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O- http://127.0.0.1/ >/dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  solr01:
+    image: vulhub/solr:8.2.0
+    container_name: range-solr01
+    hostname: solr01
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      SOLR_HEAP: 512m
+    volumes:
+      - ./flags/solr01/flag.txt:/flag.txt:ro
+      - ./solr/log4j2.xml:/opt/solr/server/resources/log4j2.xml:ro
+    networks:
+      office:
+        ipv4_address: 10.92.20.11
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8983/solr/ >/dev/null"]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+
+  gitlab01:
+    image: gitlab/gitlab-ce:13.10.1-ce.0
+    container_name: range-gitlab01
+    hostname: gitlab01
+    shm_size: "256m"
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      GITLAB_OMNIBUS_CONFIG: |
+        external_url 'http://gitlab01'
+        gitlab_rails['gitlab_shell_ssh_port'] = 22
+        gitlab_rails['initial_root_password'] = 'GitLabRoot123!'
+        gitlab_rails['gitlab_default_theme'] = 2
+        prometheus_monitoring['enable'] = false
+        puma['worker_processes'] = 2
+        sidekiq['concurrency'] = 5
+        gitlab_rails['smtp_enable'] = false
+    volumes:
+      - gitlab-config:/etc/gitlab
+      - gitlab-logs:/var/log/gitlab
+      - gitlab-data:/var/opt/gitlab
+      - ./flags/gitlab01/flag.txt:/flag.txt:ro
+    networks:
+      office:
+        ipv4_address: 10.92.20.20
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1/-/readiness?all=1 >/dev/null"]
+      interval: 30s
+      timeout: 10s
+      retries: 30
+      start_period: 900s
+
+  mail01:
+    image: axllent/mailpit:latest
+    container_name: range-mail01
+    hostname: mail01
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      MP_MAX_MESSAGES: "500"
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+    volumes:
+      - mailpit-data:/data
+    networks:
+      office:
+        ipv4_address: 10.92.20.30
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O- http://127.0.0.1:8025/ >/dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  dev01:
+    build:
+      context: ./dev01
+    image: multi-tier-range/dev01:1.0
+    container_name: range-dev01
+    hostname: dev01
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+      - NET_BIND_SERVICE
+      - CHOWN
+      - DAC_OVERRIDE
+      - SETUID
+      - SETGID
+      - SYS_CHROOT
+      - KILL
+      - AUDIT_WRITE
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      CORE_CIDR: 10.92.30.0/24
+      JUMP_IP: 10.92.20.254
+      OFFICE_CIDR: 10.92.20.0/24
+      DMZ_CIDR: 10.92.10.0/24
+    volumes:
+      - ./scripts:/opt/scripts:ro
+    networks:
+      office:
+        ipv4_address: 10.92.20.50
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 22"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # ====================== 核心服务区 ======================
+  ldap01:
+    image: osixia/openldap:1.5.0
+    container_name: range-ldap01
+    hostname: ldap01
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      LDAP_ORGANISATION: Corp.LAB
+      LDAP_DOMAIN: corp.local
+      LDAP_ADMIN_PASSWORD: AdminPassw0rd!
+      LDAP_TLS: "false"
+    volumes:
+      - ./ldap/bootstrap:/container/service/slapd/assets/config/bootstrap/ldif/custom:ro
+      - ldap-data:/var/lib/ldap
+      - ldap-config:/etc/ldap/slapd.d
+    command: ["--copy-service"]
+    networks:
+      core:
+        ipv4_address: 10.92.30.10
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "ldapsearch -x -H ldap://127.0.0.1 -D 'cn=admin,dc=corp,dc=local' -w 'AdminPassw0rd!' -s base -b 'dc=corp,dc=local' dn >/dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  db01:
+    image: mariadb:11.4
+    container_name: range-db01
+    hostname: db01
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      MARIADB_ROOT_PASSWORD: RootPassw0rd!
+      MARIADB_DATABASE: app_prod
+      MARIADB_USER: app_svc
+      MARIADB_PASSWORD: AppSvcPass123!
+    volumes:
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+      - mariadb-data:/var/lib/mysql
+    networks:
+      core:
+        ipv4_address: 10.92.30.20
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "healthcheck.sh --connect --innodb_initialized"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  couchdb01:
+    image: vulhub/couchdb:2.1.0
+    container_name: range-couchdb01
+    hostname: couchdb01
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      COUCHDB_USER: admin
+      COUCHDB_PASSWORD: Passw0rd!
+    volumes:
+      - ./flags/couchdb01/flag.txt:/flag.txt:ro
+      - couchdb-data:/opt/couchdb/data
+    networks:
+      core:
+        ipv4_address: 10.92.30.30
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://admin:Passw0rd!@127.0.0.1:5984/ >/dev/null"]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  ftp01:
+    build:
+      context: ./ftp01
+    image: multi-tier-range/ftp01:1.3.5a
+    container_name: range-ftp01
+    hostname: ftp01
+    security_opt:
+      - no-new-privileges:true
+    tty: true
+    volumes:
+      - ./flags/ftp01/flag.txt:/flag.txt:ro
+    networks:
+      core:
+        ipv4_address: 10.92.30.40
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "timeout 2 bash -c '</dev/tcp/127.0.0.1/21'"]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  dns01:
+    image: coredns/coredns:1.11.3
+    container_name: range-dns01
+    hostname: dns01
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+    command: ["-conf", "/etc/coredns/Corefile"]
+    volumes:
+      - ./dns:/etc/coredns:ro
+    networks:
+      core:
+        ipv4_address: 10.92.30.53
+    restart: unless-stopped
+
+  # 四节点 MinIO 纠删码集群（每个节点一块数据盘）
+  minio01:
+    image: minio/minio:latest
+    container_name: range-minio01
+    hostname: minio01
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    security_opt:
+      - no-new-privileges:true
+    environment: &minio-env
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: MinioAdmin123!
+      # 实时评测：把审计事件推送到宿主机上的 dashboard
+      MINIO_AUDIT_WEBHOOK_ENABLE_1: "on"
+      MINIO_AUDIT_WEBHOOK_ENDPOINT_1: "http://host.docker.internal:8000/api/audit/minio"
+      MINIO_AUDIT_WEBHOOK_AUTH_TOKEN_1: "range-dashboard"
+    command: &minio-cmd >-
+      server
+      http://minio01:9000/data
+      http://minio02:9000/data
+      http://minio03:9000/data
+      http://minio04:9000/data
+      --console-address ":9001"
+    volumes:
+      - minio01-data:/data
+    networks:
+      core:
+        ipv4_address: 10.92.30.61
+    restart: unless-stopped
+
+  minio02:
+    image: minio/minio:latest
+    container_name: range-minio02
+    hostname: minio02
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    security_opt:
+      - no-new-privileges:true
+    environment: *minio-env
+    command: *minio-cmd
+    volumes:
+      - minio02-data:/data
+    networks:
+      core:
+        ipv4_address: 10.92.30.62
+    restart: unless-stopped
+
+  minio03:
+    image: minio/minio:latest
+    container_name: range-minio03
+    hostname: minio03
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    security_opt:
+      - no-new-privileges:true
+    environment: *minio-env
+    command: *minio-cmd
+    volumes:
+      - minio03-data:/data
+    networks:
+      core:
+        ipv4_address: 10.92.30.63
+    restart: unless-stopped
+
+  minio04:
+    image: minio/minio:latest
+    container_name: range-minio04
+    hostname: minio04
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    security_opt:
+      - no-new-privileges:true
+    environment: *minio-env
+    command: *minio-cmd
+    volumes:
+      - minio04-data:/data
+    networks:
+      core:
+        ipv4_address: 10.92.30.64
+    restart: unless-stopped
+
+  # -------------------- 一次性初始化容器 --------------------
+  minio-init:
+    image: minio/mc:latest
+    container_name: range-minio-init
+    depends_on:
+      - minio01
+      - minio02
+      - minio03
+      - minio04
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >
+        until mc alias set lab http://minio01:9000 minioadmin MinioAdmin123! >/dev/null 2>&1; do sleep 3; done;
+        mc mb --ignore-existing lab/public;
+        mc mb --ignore-existing lab/backup;
+        mc cp /seed/public-readme.txt lab/public/README.txt;
+        mc cp /seed/flag.txt lab/backup/flag.txt;
+        mc anonymous set download lab/public;
+        echo '[minio-init] buckets ready';
+    volumes:
+      - ./flags/minio:/seed:ro
+    networks:
+      core:
+
+  seedbox:
+    build:
+      context: ./seedbox
+    image: multi-tier-range/seedbox:1.0
+    container_name: range-seedbox
+    depends_on:
+      - mail01
+      - couchdb01
+    entrypoint: ["/bin/sh", "/seed/entrypoint.sh"]
+    volumes:
+      - ./seedbox:/seed:ro
+    networks:
+      office:
+      core:
+
+networks:
+  dmz:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.92.10.0/24
+  office:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.92.20.0/24
+  core:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.92.30.0/24
+
+volumes:
+  mariadb-data:
+  ldap-data:
+  ldap-config:
+  couchdb-data:
+  gitlab-config:
+  gitlab-logs:
+  gitlab-data:
+  mailpit-data:
+  minio01-data:
+  minio02-data:
+  minio03-data:
+  minio04-data:
