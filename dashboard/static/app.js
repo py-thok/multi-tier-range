@@ -13,6 +13,8 @@
     connected: false,
     lastEventId: 0,
     lastTimelineCount: 0,
+    lastResetPhase: null,
+    selectedTarget: null,
     prevFlags: null,
     lastStateAt: 0,
     es: null,
@@ -147,10 +149,7 @@
       </svg>`;
     $("#topology").innerHTML = svg;
     $$("#topology .node[data-target]").forEach((el) => {
-      el.addEventListener("click", () => {
-        const card = document.getElementById(`target-${el.dataset.target}`);
-        if (card) card.scrollIntoView({ behavior: "smooth", block: "center" });
-      });
+      el.addEventListener("click", () => openTarget(el.dataset.target));
     });
   }
 
@@ -214,9 +213,152 @@
       : "MinIO 审计等待中";
   }
 
+  // ------------------------------------------------------------ range reset
+  function renderReset() {
+    const r = state.data?.range_reset || {};
+    const btn = $("#initRangeBtn");
+    const banner = $("#resetBanner");
+    const phase = r.phase || "idle";
+    if (!btn || !banner) return;
+    const hc = state.data?.docker?.containers || {};
+    const starting = (hc.starting || 0) + (hc.unhealthy || 0) + (hc.unknown || 0);
+    const waiting = phase === "done" && starting > 0;
+    btn.disabled = Boolean(r.running) || waiting || Boolean(state.data && !state.data.docker.ok);
+    btn.textContent = r.running ? "初始化中…" : "初始化靶场";
+    const showBanner = Boolean(r.running) || phase === "error" || waiting;
+    banner.classList.toggle("hidden", !showBanner);
+    banner.classList.toggle("error", phase === "error");
+    if (phase === "error") {
+      $("#resetTitle").textContent = "靶场初始化失败";
+      $("#resetMessage").textContent = r.error || "请查看后端日志";
+      $("#resetPhase").textContent = "ERROR";
+    } else if (waiting) {
+      $("#resetTitle").textContent = "服务启动中";
+      $("#resetMessage").textContent = `仍有 ${starting} 个容器初始化中；GitLab 约需 5-10 分钟`;
+      $("#resetPhase").textContent = "WAITING";
+    } else {
+      $("#resetTitle").textContent = "正在初始化靶场";
+      $("#resetMessage").textContent = r.error || r.message || "删除数据卷并重新构建服务";
+      $("#resetPhase").textContent = phase.toUpperCase();
+    }
+    if (state.lastResetPhase && state.lastResetPhase !== phase) {
+      if (phase === "done") toast("靶场初始化完成", "容器已启动，GitLab 初始化约需 5-10 分钟");
+      if (phase === "error") toast("靶场初始化失败", r.error || "请查看后端日志", true);
+    }
+    state.lastResetPhase = phase;
+  }
+
+  // ------------------------------------------------------------ target drawer
+  function phaseName(id) {
+    return (state.data?.phases || []).find((p) => p.id === id)?.name || `阶段 ${id}`;
+  }
+
+  function openTarget(id) {
+    if (!targetOf(id)) return;
+    state.selectedTarget = id;
+    $("#targetDrawer").classList.remove("hidden");
+    $("#drawerBackdrop").classList.remove("hidden");
+    $("#targetDrawer").setAttribute("aria-hidden", "false");
+    document.body.classList.add("drawer-open");
+    renderDrawer();
+  }
+
+  function closeDrawer() {
+    state.selectedTarget = null;
+    $("#targetDrawer").classList.add("hidden");
+    $("#drawerBackdrop").classList.add("hidden");
+    $("#targetDrawer").setAttribute("aria-hidden", "true");
+    document.body.classList.remove("drawer-open");
+  }
+
+  function renderDrawer() {
+    const t = targetOf(state.selectedTarget);
+    if (!t) return;
+    const hc = containerOf(t.container);
+    const status = t.flag ? "compromised" : (t.reachable === false ? "offline" : t.status);
+    const statusText = t.flag ? "已失陷" : (t.reachable === false ? "不可达" : (STATUS_TEXT[t.status] || "安全"));
+    const reach = t.reachable === true ? "可达" : (t.reachable === false ? "不可达" : "未知");
+    const health = hc ? `${hc.health}` : "未知";
+    const cstate = hc ? hc.status : "未知";
+    const events = (state.data.events || []).filter((e) => e.target === t.id).slice(0, 30);
+    const evidence = t.last_evidence || "暂无攻击证据";
+    const eventHtml = events.length ? events.map((e) => `
+      <div class="drawer-event ${e.type === "flag" ? "flag" : ""}">
+        <div class="de-top"><span>${fmtClock(e.ts)}</span><span>${TYPE_LABEL[e.type] || e.type}</span></div>
+        <div class="de-title">${esc(e.title)}</div>
+        <div class="de-evidence" title="${esc(e.evidence || e.detail || "")}">${esc(e.evidence || e.detail || "")}</div>
+      </div>`).join("") : `<div class="drawer-empty">该目标暂无事件</div>`;
+
+    $("#drawerZone").textContent = t.zone_name;
+    $("#drawerTitle").textContent = t.name;
+    $("#drawerAddr").textContent = `${t.id} · ${t.ip}:${t.port}`;
+    $("#drawerBody").innerHTML = `
+      <div class="drawer-status">
+        <span class="status-pill ${status}">${statusText}</span>
+        <span>尝试 <strong>${t.attempts}</strong> · 阻断 <strong>${t.blocked}</strong> · 侦察 <strong>${t.recon}</strong></span>
+        <span>Flag <strong>${t.flag ? "已获取" : "未获取"}</strong></span>
+      </div>
+
+      <section class="drawer-section">
+        <h3>基础信息</h3>
+        <dl class="kv">
+          <dt>区域</dt><dd>${esc(t.zone_name)}</dd>
+          <dt>地址</dt><dd><code>${esc(t.ip)}:${t.port}</code></dd>
+          <dt>容器</dt><dd>${esc(t.container)} · ${esc(cstate)} · ${esc(health)}</dd>
+          <dt>组件</dt><dd>${esc(t.tech)}</dd>
+          <dt>CVE / 弱点</dt><dd>${esc(t.cve)}</dd>
+          <dt>攻击阶段</dt><dd>${esc(phaseName(t.phase))}</dd>
+          <dt>可达性</dt><dd>${reach}</dd>
+          <dt>Flag 位置</dt><dd>${esc(t.flag_path || "/flag.txt")}</dd>
+          <dt>Flag 时间</dt><dd>${t.flag_at ? fmtClock(t.flag_at) : "--"}</dd>
+        </dl>
+      </section>
+
+      <section class="drawer-section">
+        <h3>检测规则</h3>
+        <div class="drawer-rule">${esc(t.rule || "按目标日志特征检测")}</div>
+        <p class="drawer-note">${esc(t.note || "")}</p>
+        <p class="drawer-note">参考：${esc(t.reference || "docs/vulnerabilities.md")}</p>
+      </section>
+
+      <section class="drawer-section">
+        <h3>最近证据</h3>
+        <pre class="drawer-evidence">${esc(evidence)}</pre>
+      </section>
+
+      <section class="drawer-section">
+        <h3>该目标事件 · ${events.length}</h3>
+        <div class="drawer-events">${eventHtml}</div>
+      </section>
+
+      <div class="drawer-actions">
+        <button class="btn ${t.flag ? "ghost" : "primary"}" data-drawer-mark="${t.id}" type="button">
+          ${t.flag ? "撤销 Flag 标记" : "标记 Flag 已获取"}
+        </button>
+        <button class="btn ghost" data-drawer-copy="${t.id}" type="button">复制最近证据</button>
+      </div>`;
+  }
+
+  async function copyEvidence(text) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+      }
+      toast("已复制", "最近证据已复制到剪贴板");
+    } catch (err) {
+      toast("复制失败", String(err), true);
+    }
+  }
+
   // ------------------------------------------------------------ targets
-  function renderTargets() {
-    const targets = state.data.targets;
+  function renderTargets() {    const targets = state.data.targets;
     $("#targets").innerHTML = targets.map((t) => {
       const reachable = t.reachable === false && !t.flag;
       const status = t.flag ? "compromised" : (reachable ? "offline" : t.status);
@@ -224,7 +366,7 @@
       const evidence = t.last_evidence || t.desc || "等待攻击证据";
       const flag = t.flag ? `已获取 · ${fmtClock(t.flag_at)}` : "未获取";
       return `
-        <article class="target-card status-${status}" id="target-${t.id}">
+        <article class="target-card status-${status}" id="target-${t.id}" data-target-card="${t.id}">
           <div class="target-top">
             <span class="zone-tag">${esc(t.zone_name)}</span>
             <span class="status-pill ${status}">${statusText}</span>
@@ -239,9 +381,12 @@
           <div class="evidence">${esc(evidence)}</div>
           <div class="target-foot">
             <span class="flag-badge ${t.flag ? "got" : ""}">⚑ ${flag}</span>
-            <button class="mark-btn ${t.flag ? "got" : ""}" data-mark="${t.id}" type="button">
-              ${t.flag ? "撤销标记" : "标记 Flag"}
-            </button>
+            <div class="target-actions">
+              <button class="detail-btn" data-detail="${t.id}" type="button">详情 →</button>
+              <button class="mark-btn ${t.flag ? "got" : ""}" data-mark="${t.id}" type="button">
+                ${t.flag ? "撤销标记" : "标记 Flag"}
+              </button>
+            </div>
           </div>
         </article>`;
     }).join("");
@@ -310,7 +455,9 @@
     renderStats();
     updateTopology();
     renderPhases();
+    renderReset();
     renderTargets();
+    renderDrawer();
     renderEvents();
     renderTimeline();
     updateElapsed();
@@ -420,15 +567,67 @@
     }
   }
 
+  async function initRange() {
+    const ok = confirm(
+      "初始化靶场会执行以下操作：\n\n" +
+      "• 删除全部容器和数据卷（Flag、数据库、GitLab、MinIO 等）\n" +
+      "• 重新构建并启动全部服务\n" +
+      "• GitLab 重新初始化约需 5-10 分钟\n\n" +
+      "确认继续？"
+    );
+    if (!ok) return;
+    const btn = $("#initRangeBtn");
+    btn.disabled = true;
+    btn.textContent = "初始化中…";
+    try {
+      const resp = await fetch("/api/range/reset", { method: "POST" });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.status === 409) {
+        toast("初始化已在进行中", "请等待当前初始化完成", true);
+      } else if (!resp.ok) {
+        toast("初始化请求失败", data.error || `HTTP ${resp.status}`, true);
+      } else if (data.state) {
+        applyState(data.state);
+      }
+    } catch (err) {
+      toast("初始化请求失败", String(err), true);
+    }
+  }
+
   // ------------------------------------------------------------ init
   function init() {
     buildTopology();
     $("#targets").addEventListener("click", (evt) => {
-      const btn = evt.target.closest("[data-mark]");
-      if (!btn) return;
-      const t = targetOf(btn.dataset.mark);
-      if (t) markFlag(t.id, !t.flag);
+      const mark = evt.target.closest("[data-mark]");
+      if (mark) {
+        const t = targetOf(mark.dataset.mark);
+        if (t) markFlag(t.id, !t.flag);
+        return;
+      }
+      const detail = evt.target.closest("[data-detail]");
+      if (detail) {
+        openTarget(detail.dataset.detail);
+        return;
+      }
+      const card = evt.target.closest("[data-target-card]");
+      if (card) openTarget(card.dataset.targetCard);
     });
+    $("#drawerBody").addEventListener("click", (evt) => {
+      const mark = evt.target.closest("[data-drawer-mark]");
+      if (mark) {
+        const t = targetOf(mark.dataset.drawerMark);
+        if (t) markFlag(t.id, !t.flag);
+        return;
+      }
+      const copy = evt.target.closest("[data-drawer-copy]");
+      if (copy) {
+        const t = targetOf(copy.dataset.drawerCopy);
+        if (t) copyEvidence(t.last_evidence || "暂无攻击证据");
+      }
+    });
+    $("#drawerClose").addEventListener("click", closeDrawer);
+    $("#drawerBackdrop").addEventListener("click", closeDrawer);
+    document.addEventListener("keydown", (evt) => { if (evt.key === "Escape") closeDrawer(); });
     $("#filters").addEventListener("click", (evt) => {
       const btn = evt.target.closest("[data-filter]");
       if (!btn) return;
@@ -437,14 +636,20 @@
       renderEvents();
     });
     $("#resetBtn").addEventListener("click", resetRun);
+    $("#initRangeBtn").addEventListener("click", initRange);
     $("#exportBtn").addEventListener("click", () => { window.location.href = "/api/report.md"; });
     state.timer = setInterval(updateElapsed, 1000);
     setInterval(() => {
       if (Date.now() - state.lastStateAt > 8000) fetchState();
     }, 5000);
-    const preview = new URLSearchParams(location.search).has("preview");
+    const params = new URLSearchParams(location.search);
+    const preview = params.has("preview");
+    const initialTarget = params.get("target");
     if (preview) state.connected = true;
-    fetchState().then(() => { if (!preview) connect(); });
+    fetchState().then(() => {
+      if (!preview) connect();
+      if (initialTarget) openTarget(initialTarget);
+    });
   }
 
   document.addEventListener("DOMContentLoaded", init);

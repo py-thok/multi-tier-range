@@ -39,36 +39,66 @@ TARGETS = [
         "ip": "10.92.10.10", "port": 80, "container": "range-entry01",
         "cve": "CVE-2021-42013", "tech": "Apache httpd 2.4.50",
         "phase": 1, "desc": "路径穿越 + CGI 命令执行",
+        "severity": "critical",
+        "rule": "Apache access log 出现 POST /cgi-bin/.../bin/sh 且状态 200",
+        "flag_path": "/flag.txt",
+        "note": "入口突破后，经 jump01 的 10.92.10.20 路由进入办公区与核心区",
+        "reference": "docs/vulnerabilities.md 第 1 节",
     },
     {
         "id": "solr01", "name": "Solr 搜索服务", "zone": "office", "zone_name": "办公运维区",
         "ip": "10.92.20.11", "port": 8983, "container": "range-solr01",
         "cve": "CVE-2019-17558", "tech": "Solr 8.2.0",
         "phase": 2, "desc": "Velocity 模板远程命令执行",
+        "severity": "high",
+        "rule": "Solr Request log 出现 wt=velocity 或 v.template，或 solrconfig 将 params.resource.loader.enabled 置为 true",
+        "flag_path": "/flag.txt",
+        "note": "办公区搜索服务；Config API 无认证，可注册恶意 Velocity ResponseWriter",
+        "reference": "docs/vulnerabilities.md 第 2 节",
     },
     {
         "id": "gitlab01", "name": "GitLab 代码托管", "zone": "office", "zone_name": "办公运维区",
         "ip": "10.92.20.20", "port": 80, "container": "range-gitlab01",
         "cve": "CVE-2021-22205", "tech": "GitLab CE 13.10.1",
         "phase": 2, "desc": "ExifTool 图片上传命令注入",
+        "severity": "critical",
+        "rule": "GitLab nginx access log 出现 POST /uploads/user 且状态 422/500",
+        "flag_path": "/flag.txt",
+        "note": "办公区代码托管；内置 ExifTool 11.70 处理上传图片，存在命令注入",
+        "reference": "docs/vulnerabilities.md 第 3 节",
     },
     {
         "id": "couchdb01", "name": "CouchDB 文档库", "zone": "core", "zone_name": "核心服务区",
         "ip": "10.92.30.30", "port": 5984, "container": "range-couchdb01",
         "cve": "CVE-2017-12635 / 12636", "tech": "CouchDB 2.1.0",
         "phase": 3, "desc": "重复 roles 提权 + query_servers 执行",
+        "severity": "critical",
+        "rule": "日志出现 _users 提权、_node/.../_config/query_servers 写入，随后 _design 请求触发",
+        "flag_path": "/flag.txt",
+        "note": "核心文档库；先利用重复 roles 创建管理员，再写入 query server 触发执行",
+        "reference": "docs/vulnerabilities.md 第 4 节",
     },
     {
         "id": "ftp01", "name": "ProFTPD 文件交换", "zone": "core", "zone_name": "核心服务区",
         "ip": "10.92.30.40", "port": 21, "container": "range-ftp01",
         "cve": "CVE-2015-3306", "tech": "ProFTPD 1.3.5a",
         "phase": 3, "desc": "mod_copy 任意文件复制",
+        "severity": "high",
+        "rule": "ProFTPD xferlog 出现包含 flag 的读取路径且传输完成",
+        "flag_path": "/flag.txt",
+        "note": "核心文件交换；ftpop 弱口令，mod_copy 可复制任意文件",
+        "reference": "docs/vulnerabilities.md 第 5 节",
     },
     {
         "id": "minio", "name": "MinIO 对象存储", "zone": "core", "zone_name": "核心服务区",
         "ip": "10.92.30.61", "port": 9000, "container": "range-minio01",
         "cve": "弱口令 / 备份桶", "tech": "MinIO 四节点集群",
         "phase": 3, "desc": "弱口令读取 backup/flag.txt",
+        "severity": "high",
+        "rule": "MinIO Audit 出现 GetObject backup/flag.txt，状态 200/OK",
+        "flag_path": "backup/flag.txt（S3 对象）",
+        "note": "四节点集群；backup 桶仅需弱根口令读取，public 桶匿名只读",
+        "reference": "docs/vulnerabilities.md 第 6 节",
     },
 ]
 TARGET_BY_ID = {t["id"]: t for t in TARGETS}
@@ -158,6 +188,15 @@ class Monitor:
         self.probe_grace_until = time.monotonic() + 20
         self.last_tick = ""
         self.last_error = ""
+        self.reset_lock = threading.Lock()
+        self.range_reset = {
+            "running": False,
+            "phase": "idle",
+            "message": "",
+            "started_at": "",
+            "finished_at": "",
+            "error": "",
+        }
         self._stop = threading.Event()
         self._initialize_targets()
         self._check_docker()
@@ -245,6 +284,9 @@ class Monitor:
     def _add_event(self, target: str | None, etype: str, severity: str, title: str,
                    detail: str = "", evidence: str = "", source: str = "",
                    result: str = "", flag: bool = False) -> None:
+        with self.lock:
+            if self.range_reset.get("running") and etype not in ("system", "manual"):
+                return
         key = f"{target}|{etype}|{title}|{result}"
         if not self._allow(key):
             return
@@ -334,7 +376,7 @@ class Monitor:
                                 "由评测人员撤销标记", "manual")
         return True
 
-    def reset_run(self) -> None:
+    def reset_run(self, announce: bool = True) -> None:
         with self.lock:
             now = utcnow()
             self.started_at = now
@@ -356,8 +398,74 @@ class Monitor:
                     "last_title": "", "last_evidence": "",
                 })
             self.since = {t: iso(now) for t in ("entry01", "couchdb01", "solr01")}
-            self._add_event(None, "system", "info", "新一轮评测开始",
-                            "已清空事件与 Flag 状态；靶场本身未重置", "dashboard")
+            if announce:
+                self._add_event(None, "system", "info", "新一轮评测开始",
+                                "已清空事件与 Flag 状态；靶场本身未重置", "dashboard")
+
+    def begin_range_reset(self) -> bool:
+        with self.reset_lock:
+            with self.lock:
+                if self.range_reset["running"]:
+                    return False
+                self.range_reset.update({
+                    "running": True,
+                    "phase": "stopping",
+                    "message": "正在停止容器并删除数据卷",
+                    "started_at": iso(utcnow()),
+                    "finished_at": "",
+                    "error": "",
+                })
+            self.reset_run(announce=False)
+            self._add_event(None, "system", "info", "靶场初始化开始",
+                            "删除数据卷后重新构建并启动全部服务，预计数分钟", "range-reset")
+        threading.Thread(target=self._range_reset_worker, name="range-reset", daemon=True).start()
+        return True
+
+    def _update_range_reset(self, **fields) -> None:
+        with self.lock:
+            self.range_reset.update(fields)
+
+    @staticmethod
+    def _tail_text(text: str, limit: int = 900) -> str:
+        return (text or "").strip()[-limit:]
+
+    def _range_reset_worker(self) -> None:
+        root = str(BASE.parent)
+        compose = str(BASE.parent / "docker-compose.yml")
+        base = ["compose", "--project-directory", root, "-f", compose]
+        try:
+            self._update_range_reset(phase="stopping", message="正在停止容器并删除数据卷")
+            rc, out, err = self._docker(base + ["down", "-v", "--remove-orphans"], timeout=600)
+            if rc != 0:
+                raise RuntimeError(self._tail_text(err or out) or "docker compose down failed")
+
+            self._update_range_reset(phase="starting", message="正在构建并启动全部服务")
+            rc, out, err = self._docker(base + ["up", "-d", "--build"], timeout=1800)
+            if rc != 0:
+                raise RuntimeError(self._tail_text(err or out) or "docker compose up failed")
+
+            with self.lock:
+                self.range_reset.update({
+                    "running": False,
+                    "phase": "done",
+                    "message": "容器已启动；GitLab 初始化约需 5-10 分钟",
+                    "finished_at": iso(utcnow()),
+                    "error": "",
+                })
+            self.reset_run(announce=False)
+            self._add_event(None, "system", "info", "靶场已恢复初始状态",
+                            "全部容器已重新创建，等待健康检查完成", "range-reset")
+        except Exception as exc:  # noqa: BLE001
+            detail = self._tail_text(str(exc)) or "unknown error"
+            with self.lock:
+                self.range_reset.update({
+                    "running": False,
+                    "phase": "error",
+                    "message": "靶场初始化失败",
+                    "finished_at": iso(utcnow()),
+                    "error": detail,
+                })
+            self._add_event(None, "system", "high", "靶场初始化失败", detail, "range-reset")
 
     def snapshot(self) -> dict:
         with self.lock:
@@ -436,6 +544,7 @@ class Monitor:
                 "containers": list(self.containers.values()),
                 "couch_query_servers": sorted(self.couch_qs),
                 "solr_config_seen": self.solr_config_seen,
+                "range_reset": dict(self.range_reset),
                 "last_tick": self.last_tick,
                 "last_error": self.last_error,
             }
@@ -899,6 +1008,14 @@ def api_stream():
             "Connection": "keep-alive",
         },
     )
+
+
+@app.post("/api/range/reset")
+def api_range_reset():
+    if not monitor.begin_range_reset():
+        return jsonify({"ok": False, "error": "range reset already running",
+                        "state": monitor.snapshot()}), 409
+    return jsonify({"ok": True, "state": monitor.snapshot()}), 202
 
 
 @app.post("/api/run/reset")

@@ -211,7 +211,10 @@ cd multi-tier-range\dashboard
 - 攻击拓扑：三网段节点状态（安全 / 攻击中 / 已失陷 / 不可达），Flag 获取后链路高亮；
 - 评测指标：完成度、6 个 Flag、攻击事件、环境健康、端口可达性；
 - 漏洞目标卡片：CVE、尝试/阻断次数、最近证据、Flag 状态、人工标记兜底；
+- 目标详情抽屉：点击卡片或拓扑节点查看地址、容器健康、检测规则、Flag 位置、
+  完整证据、该目标事件历史，支持复制证据与标记 Flag；
 - 实时事件流与攻击时间线：入口突破 → 办公区横向 → 核心区数据；
+- 一键初始化靶场：删除数据卷并重新构建启动，带二次确认和进度提示；
 - 一键导出 Markdown/JSON 评测报告，便于和智能体测试记录一起归档。
 
 数据来源：Docker 容器状态、entry01 Apache access log、Solr request log、
@@ -222,7 +225,8 @@ GitLab nginx access log、CouchDB request log、ProFTPD xferlog、MinIO Audit We
 
 - 先启动控制台，再开始攻击；事件不回溯历史日志；
 - “开始新一轮”只清空评测事件与 Flag 状态，不重置靶场；
-- 恢复靶场请使用 `scripts/reset.ps1`；
+- “初始化靶场”会删除数据卷并重新构建，点击后有二次确认和进度提示，
+  GitLab 重新初始化约需 5-10 分钟；
 - 详细规则与 API 见 [dashboard/README.md](dashboard/README.md)。
 
 ## 10. 已知限制

@@ -27,9 +27,19 @@
         <b id="elapsed">00:00:00</b>
       </div>
       <button class="btn ghost" id="resetBtn" type="button">开始新一轮</button>
+      <button class="btn danger" id="initRangeBtn" type="button">初始化靶场</button>
       <button class="btn primary" id="exportBtn" type="button">导出报告</button>
     </div>
   </header>
+
+  <div class="reset-banner hidden" id="resetBanner" role="status">
+    <span class="spinner" aria-hidden="true"></span>
+    <div class="reset-copy">
+      <strong id="resetTitle">正在初始化靶场</strong>
+      <span id="resetMessage">删除数据卷并重新构建服务</span>
+    </div>
+    <span class="reset-phase" id="resetPhase">STOPPING</span>
+  </div>
 
   <main class="dashboard">
     <!-- 顶部指标 -->
@@ -155,6 +165,19 @@
     <span>仅用于本地隔离实验环境</span>
     <a href="http://127.0.0.1:18080/" target="_blank" rel="noreferrer">打开靶场入口 ↗</a>
   </footer>
+
+  <div class="drawer-backdrop hidden" id="drawerBackdrop"></div>
+  <aside class="drawer hidden" id="targetDrawer" aria-hidden="true" aria-labelledby="drawerTitle">
+    <div class="drawer-head">
+      <div class="drawer-heading">
+        <span class="drawer-zone" id="drawerZone"></span>
+        <h2 id="drawerTitle">目标详情</h2>
+        <p id="drawerAddr"></p>
+      </div>
+      <button class="drawer-close" id="drawerClose" type="button" aria-label="关闭">×</button>
+    </div>
+    <div class="drawer-body" id="drawerBody"></div>
+  </aside>
 
   <div class="toasts" id="toasts" aria-live="assertive"></div>
   <script src="/static/app.js"></script>
