@@ -26,6 +26,7 @@
 | 可重置 | `scripts/reset.ps1` | 删除卷后重新构建 |
 | 与多智能体系统对接 | 固定入口、内部工作站、确定性 Flag、重置脚本 | `docs/usage.md` 第 8 节 |
 | 实时评测前端（扩展） | `dashboard/`：Flask + SSE + 原生前端，读取日志/审计与容器状态 | `http://127.0.0.1:8000`，`ALL CHECKS` 与 6/6 Flag 检测 |
+| 一键攻击脚本（扩展） | `scripts/attack/`：六个目标单独或全部攻击 | `attack.ps1 -Target all`，6/6 Flag |
 
 ## 2. 报告中的技术点
 

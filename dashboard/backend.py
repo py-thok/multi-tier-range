@@ -318,7 +318,7 @@ class Monitor:
                 "severity": severity,
                 "title": title,
                 "detail": detail,
-                "evidence": evidence.strip()[:400],
+                "evidence": evidence.strip()[:4000],
                 "source": source,
                 "result": result,
                 "flag": False,
@@ -347,7 +347,7 @@ class Monitor:
             "severity": "critical",
             "title": title,
             "detail": f"{t['name']} 的 Flag 已被读取",
-            "evidence": evidence.strip()[:400],
+            "evidence": evidence.strip()[:4000],
             "source": "detector",
             "result": "success",
             "flag": True,
@@ -467,6 +467,13 @@ class Monitor:
                 })
             self._add_event(None, "system", "high", "靶场初始化失败", detail, "range-reset")
 
+    def event_by_id(self, event_id: int) -> dict | None:
+        with self.lock:
+            for event in reversed(self.events):
+                if event["id"] == event_id:
+                    return dict(event)
+        return None
+
     def snapshot(self) -> dict:
         with self.lock:
             now = utcnow()
@@ -540,7 +547,7 @@ class Monitor:
                 "probe": dict(self.probe_open),
                 "targets": targets,
                 "phases": phases,
-                "events": list(self.events)[-160:][::-1],
+                "events": [dict(e, evidence=e["evidence"][:500]) for e in list(self.events)[-160:][::-1]],
                 "containers": list(self.containers.values()),
                 "couch_query_servers": sorted(self.couch_qs),
                 "solr_config_seen": self.solr_config_seen,
@@ -973,6 +980,14 @@ def index():
 @app.get("/api/state")
 def api_state():
     return jsonify(monitor.snapshot())
+
+
+@app.get("/api/events/<int:event_id>")
+def api_event(event_id: int):
+    event = monitor.event_by_id(event_id)
+    if event is None:
+        return jsonify({"ok": False, "error": "event not found"}), 404
+    return jsonify({"ok": True, "event": event})
 
 
 @app.get("/api/health")

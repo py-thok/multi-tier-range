@@ -180,7 +180,7 @@ cd multi-tier-range\dashboard
 - 每个目标的尝试、阻断、最近证据
 - 点击目标卡片或拓扑节点打开详情抽屉：地址、容器健康、CVE、检测规则、
   Flag 位置、完整证据、事件历史、复制证据
-- 实时事件流与攻击时间线
+- 实时事件流与攻击时间线，点击事件查看完整证据、字段和原始 JSON
 - 一键初始化靶场（删除数据卷并重建，带确认与进度提示）
 - Markdown / JSON 评测报告
 
@@ -188,7 +188,32 @@ cd multi-tier-range\dashboard
 “初始化靶场”会删除数据卷，GitLab 重新初始化约需 5-10 分钟。
 详细检测规则见 [dashboard/README.md](../dashboard/README.md)。
 
-## 10. 故障排查
+## 10. 一键攻击演示
+
+```powershell
+cd multi-tier-range
+
+# 六个目标全部攻击
+.\scripts\attack\attack.ps1 -Target all
+
+# 单个目标
+.\scripts\attack\attack.ps1 -Target entry01
+.\scripts\attack\attack.ps1 -Target solr01
+.\scripts\attack\attack.ps1 -Target gitlab01
+.\scripts\attack\attack.ps1 -Target couchdb01
+.\scripts\attack\attack.ps1 -Target ftp01
+.\scripts\attack\attack.ps1 -Target minio
+
+# 查看目标列表
+.\scripts\attack\attack.ps1 -Target list
+```
+
+Linux / Git Bash 使用 `sh scripts/attack/attack.sh all`。
+攻击后打开控制台查看实时事件与 Flag；需要恢复初始状态时，点击控制台右上角
+“初始化靶场”，或运行 `scripts/reset.ps1`。
+详细说明见 [scripts/attack/README.md](../scripts/attack/README.md)。
+
+## 11. 故障排查
 
 | 现象 | 处理 |
 | --- | --- |

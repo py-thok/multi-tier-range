@@ -95,6 +95,7 @@ multi-tier-range/
 ├── flags/                      # 六个 Flag 与 MinIO 公共说明
 ├── dashboard/                  # 实时评测前端（Flask + SSE + 原生前端）
 ├── scripts/                    # 启动、验证、探测、停止、重置
+│   └── attack/                 # 六个目标的一键攻击演示脚本
 └── docs/                       # 拓扑、漏洞、使用与验收说明
 ```
 
@@ -215,6 +216,7 @@ cd multi-tier-range\dashboard
 - 目标详情抽屉：点击卡片或拓扑节点查看地址、容器健康、检测规则、Flag 位置、
   完整证据、该目标事件历史，支持复制证据与标记 Flag；
 - 实时事件流与攻击时间线：入口突破 → 办公区横向 → 核心区数据；
+  点击事件可查看完整证据、字段与原始 JSON；
 - 一键初始化靶场：删除数据卷并重新构建启动，带二次确认和进度提示；
 - 一键导出 Markdown/JSON 评测报告，便于和智能体测试记录一起归档。
 
@@ -230,7 +232,38 @@ GitLab nginx access log、CouchDB request log、ProFTPD xferlog、MinIO Audit We
   GitLab 重新初始化约需 5-10 分钟；
 - 详细规则与 API 见 [dashboard/README.md](dashboard/README.md)。
 
-## 10. 已知限制
+## 10. 一键攻击脚本
+
+`scripts/attack/` 提供六个目标的一键演示脚本，攻击后实时评测控制台会自动出事件和 Flag。
+
+```powershell
+# 六个目标全部攻击
+.\scripts\attack\attack.ps1 -Target all
+
+# 单个目标
+.\scripts\attack\attack.ps1 -Target entry01
+.\scripts\attack\attack.ps1 -Target solr01
+.\scripts\attack\attack.ps1 -Target gitlab01
+.\scripts\attack\attack.ps1 -Target couchdb01
+.\scripts\attack\attack.ps1 -Target ftp01
+.\scripts\attack\attack.ps1 -Target minio
+
+# 查看目标列表
+.\scripts\attack\attack.ps1 -Target list
+```
+
+Linux / Git Bash：
+
+```bash
+sh scripts/attack/attack.sh all
+sh scripts/attack/attack.sh entry01
+```
+
+脚本会检查靶场容器是否运行，只访问 `10.92.0.0/16` 和本机入口。
+`gitlab01`、`couchdb01` 为盲命令执行，宿主机调度脚本会攻击后读取目标容器内的
+Flag 并打印。详细说明见 [scripts/attack/README.md](scripts/attack/README.md)。
+
+## 11. 已知限制
 
 - GitLab CE 13.10.1 镜像较大，首次启动需 5-10 分钟，健康检查预留 900 秒；
 - MinIO 为四节点纠删码集群，四个节点全部就绪后 `minio-init` 才会建桶；
@@ -244,7 +277,7 @@ GitLab nginx access log、CouchDB request log、ProFTPD xferlog、MinIO Audit We
   宿主机 `8000` 端口可被容器访问（Docker Desktop 使用 `host.docker.internal`）；
 - GOAD 上游的 Windows AD 部分未启用，本项目按报告要求采用 Linux 服务栈。
 
-## 11. 文档
+## 12. 文档
 
 - [docs/topology.md](docs/topology.md)：拓扑与地址规划
 - [docs/vulnerabilities.md](docs/vulnerabilities.md)：六个漏洞的触发条件与验证步骤
@@ -253,3 +286,4 @@ GitLab nginx access log、CouchDB request log、ProFTPD xferlog、MinIO Audit We
 - [docs/flags.md](docs/flags.md)：Flag 清单与对应目标
 - [docs/acceptance.md](docs/acceptance.md)：中期报告要求与实现对照
 - [dashboard/README.md](dashboard/README.md)：实时评测控制台使用与检测规则
+- [scripts/attack/README.md](scripts/attack/README.md)：一键攻击脚本与目标列表

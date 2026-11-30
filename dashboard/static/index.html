@@ -179,6 +179,33 @@
     <div class="drawer-body" id="drawerBody"></div>
   </aside>
 
+  <div class="event-modal-backdrop hidden" id="eventBackdrop"></div>
+  <div class="event-modal hidden" id="eventModal" role="dialog" aria-modal="true" aria-labelledby="eventModalTitle">
+    <div class="event-modal-head">
+      <div class="event-modal-heading">
+        <span class="event-type" id="eventModalType"></span>
+        <h2 id="eventModalTitle">事件详情</h2>
+        <p id="eventModalMeta"></p>
+      </div>
+      <button class="drawer-close" id="eventModalClose" type="button" aria-label="关闭">×</button>
+    </div>
+    <div class="event-modal-body">
+      <div class="event-kv" id="eventModalKv"></div>
+      <h3>完整证据</h3>
+      <pre class="event-evidence-full" id="eventModalEvidence">加载中…</pre>
+      <h3>说明</h3>
+      <p class="event-modal-detail" id="eventModalDetail"></p>
+      <details class="event-json">
+        <summary>原始事件 JSON</summary>
+        <pre id="eventModalJson"></pre>
+      </details>
+    </div>
+    <div class="event-modal-actions">
+      <button class="btn ghost" id="eventModalTarget" type="button">查看目标详情</button>
+      <button class="btn primary" id="eventModalCopy" type="button">复制证据</button>
+    </div>
+  </div>
+
   <div class="toasts" id="toasts" aria-live="assertive"></div>
   <script src="/static/app.js"></script>
 </body>
