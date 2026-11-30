@@ -287,6 +287,8 @@ body {
 .link.hot { stroke: var(--red); animation-duration: 0.55s; }
 
 .host-note { fill: #5f7b92; font-size: 8px; font-family: var(--mono); }
+.link-label { fill: #6f8ca3; font-size: 7.5px; font-family: var(--mono); }
+.topo-footnote { fill: #5f7b92; font-size: 8px; }
 
 .chip {
   border: 1px solid rgba(62, 224, 255, 0.35);
