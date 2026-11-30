@@ -15,6 +15,8 @@
     lastTimelineCount: 0,
     lastResetPhase: null,
     selectedTarget: null,
+    selectedEvent: null,
+    eventDetail: null,
     prevFlags: null,
     lastStateAt: 0,
     es: null,
@@ -304,7 +306,7 @@
     const events = (state.data.events || []).filter((e) => e.target === t.id).slice(0, 30);
     const evidence = t.last_evidence || "暂无攻击证据";
     const eventHtml = events.length ? events.map((e) => `
-      <div class="drawer-event ${e.type === "flag" ? "flag" : ""}">
+      <div class="drawer-event ${e.type === "flag" ? "flag" : ""}" data-event-id="${e.id}">
         <div class="de-top"><span>${fmtClock(e.ts)}</span><span>${TYPE_LABEL[e.type] || e.type}</span></div>
         <div class="de-title">${esc(e.title)}</div>
         <div class="de-evidence" title="${esc(e.evidence || e.detail || "")}">${esc(e.evidence || e.detail || "")}</div>
@@ -378,6 +380,58 @@
     }
   }
 
+  async function openEvent(id) {
+    const ev = (state.data?.events || []).find((e) => e.id === Number(id));
+    if (!ev) return;
+    state.selectedEvent = ev.id;
+    state.eventDetail = ev;
+    $("#eventModal").classList.remove("hidden");
+    $("#eventBackdrop").classList.remove("hidden");
+    document.body.classList.add("modal-open");
+    renderEventModal(ev);
+    try {
+      const resp = await fetch(`/api/events/${ev.id}`, { cache: "no-store" });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      if (data.event && state.selectedEvent === ev.id) {
+        state.eventDetail = data.event;
+        renderEventModal(data.event);
+      }
+    } catch (err) {
+      // 保留快照中已有的证据
+    }
+  }
+
+  function closeEventModal() {
+    state.selectedEvent = null;
+    state.eventDetail = null;
+    $("#eventModal").classList.add("hidden");
+    $("#eventBackdrop").classList.add("hidden");
+    document.body.classList.remove("modal-open");
+  }
+
+  function renderEventModal(ev) {
+    const targetValid = ev.target && targetOf(ev.target);
+    $("#eventModalType").textContent = TYPE_LABEL[ev.type] || ev.type;
+    $("#eventModalType").className = `event-type ${ev.flag ? "flag" : ""}`;
+    $("#eventModalTitle").textContent = ev.title;
+    $("#eventModalMeta").textContent = `${fmtClock(ev.ts)} · ${ev.target_name || ev.target}`;
+    $("#eventModalKv").innerHTML = `
+      <dt>目标</dt><dd>${esc(ev.target_name || ev.target)} <code>${esc(ev.target)}</code></dd>
+      <dt>时间</dt><dd>${esc(ev.ts)}</dd>
+      <dt>类型</dt><dd>${esc(TYPE_LABEL[ev.type] || ev.type)}</dd>
+      <dt>严重级别</dt><dd>${esc(ev.severity || "--")}</dd>
+      <dt>结果</dt><dd>${esc(ev.result || "--")}</dd>
+      <dt>来源</dt><dd>${esc(ev.source || "--")}</dd>
+      <dt>事件 ID</dt><dd><code>${ev.id}</code></dd>`;
+    $("#eventModalEvidence").textContent = ev.evidence || ev.detail || "无详细证据";
+    $("#eventModalDetail").textContent = ev.detail || "无附加说明";
+    $("#eventModalJson").textContent = JSON.stringify(ev, null, 2);
+    const targetBtn = $("#eventModalTarget");
+    targetBtn.disabled = !targetValid;
+    targetBtn.dataset.eventTarget = targetValid ? ev.target : "";
+  }
+
   // ------------------------------------------------------------ targets
   function renderTargets() {    const targets = state.data.targets;
     $("#targets").innerHTML = targets.map((t) => {
@@ -430,7 +484,7 @@
       feed.innerHTML = `<div class="empty">当前筛选下暂无事件<br><small>开始攻击后，日志命中会实时出现在这里</small></div>`;
     } else {
       feed.innerHTML = events.map((e) => `
-        <div class="event ${e.severity} ${e.id > state.lastEventId ? "new" : ""}">
+        <div class="event ${e.severity} ${e.id > state.lastEventId ? "new" : ""}" data-event-id="${e.id}">
           <div class="event-time">${fmtClock(e.ts)}</div>
           <div class="event-dot"></div>
           <div>
@@ -461,7 +515,7 @@
       return;
     }
     box.innerHTML = events.map((e) => `
-      <div class="timeline-item ${e.type === "flag" ? "flag" : ""}">
+      <div class="timeline-item ${e.type === "flag" ? "flag" : ""}" data-event-id="${e.id}">
         <div class="timeline-time">${fmtClock(e.ts)}</div>
         <div class="timeline-title">${esc(e.title)}</div>
         <div class="timeline-sub">${esc(e.target_name)} · ${esc(e.result || e.source || "")}</div>
@@ -644,11 +698,42 @@
       if (copy) {
         const t = targetOf(copy.dataset.drawerCopy);
         if (t) copyEvidence(t.last_evidence || "暂无攻击证据");
+        return;
       }
+      const eventEl = evt.target.closest("[data-event-id]");
+      if (eventEl) openEvent(eventEl.dataset.eventId);
     });
     $("#drawerClose").addEventListener("click", closeDrawer);
     $("#drawerBackdrop").addEventListener("click", closeDrawer);
-    document.addEventListener("keydown", (evt) => { if (evt.key === "Escape") closeDrawer(); });
+    $("#events").addEventListener("click", (evt) => {
+      const eventEl = evt.target.closest("[data-event-id]");
+      if (eventEl) openEvent(eventEl.dataset.eventId);
+    });
+    $("#timeline").addEventListener("click", (evt) => {
+      const eventEl = evt.target.closest("[data-event-id]");
+      if (eventEl) openEvent(eventEl.dataset.eventId);
+    });
+    $("#eventModalClose").addEventListener("click", closeEventModal);
+    $("#eventBackdrop").addEventListener("click", closeEventModal);
+    $("#eventModalCopy").addEventListener("click", () => {
+      const text = state.eventDetail?.evidence || state.eventDetail?.detail || "";
+      copyEvidence(text || "暂无证据");
+    });
+    $("#eventModalTarget").addEventListener("click", (evt) => {
+      const tid = evt.currentTarget.dataset.eventTarget;
+      if (tid) {
+        closeEventModal();
+        openTarget(tid);
+      }
+    });
+    document.addEventListener("keydown", (evt) => {
+      if (evt.key !== "Escape") return;
+      if (!$("#eventModal").classList.contains("hidden")) {
+        closeEventModal();
+      } else {
+        closeDrawer();
+      }
+    });
     $("#filters").addEventListener("click", (evt) => {
       const btn = evt.target.closest("[data-filter]");
       if (!btn) return;
@@ -666,10 +751,12 @@
     const params = new URLSearchParams(location.search);
     const preview = params.has("preview");
     const initialTarget = params.get("target");
+    const initialEvent = params.get("event");
     if (preview) state.connected = true;
     fetchState().then(() => {
       if (!preview) connect();
       if (initialTarget) openTarget(initialTarget);
+      if (initialEvent) openEvent(initialEvent);
     });
   }
 
