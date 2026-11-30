@@ -25,12 +25,12 @@
   const NODES = {
     host:      { x: 28,  y: 30,  w: 172, h: 70, name: "宿主机 Host", sub: "127.0.0.1:18080 / :2222", ip: "", kind: "host" },
     entry01:   { x: 268, y: 40,  w: 164, h: 72, name: "entry01", sub: "Apache 2.4.50", ip: "10.92.10.10", target: "entry01" },
-    jump01:    { x: 648, y: 40,  w: 184, h: 72, name: "jump01", sub: "三网段路由 / SSH", ip: ".20 / .254 / .254", aux: "jump01" },
+    jump01:    { x: 648, y: 40,  w: 184, h: 72, name: "jump01", sub: "三网段路由 / SSH", ip: ".20 / .20.254 / .30.254", aux: "jump01" },
     intranet:  { x: 54,  y: 218, w: 158, h: 62, name: "intranet", sub: "内网门户", ip: "10.92.20.10", aux: "intranet" },
     solr01:    { x: 262, y: 218, w: 190, h: 62, name: "solr01", sub: "Solr 8.2.0", ip: "10.92.20.11", target: "solr01" },
     gitlab01:  { x: 54,  y: 313, w: 158, h: 62, name: "gitlab01", sub: "GitLab CE 13.10.1", ip: "10.92.20.20", target: "gitlab01" },
     mail01:    { x: 262, y: 313, w: 190, h: 62, name: "mail01", sub: "Mailpit", ip: "10.92.20.30", aux: "mail01" },
-    dev01:     { x: 54,  y: 418, w: 158, h: 70, name: "dev01", sub: "工作站 · via .254", ip: "10.92.20.50", aux: "dev01" },
+    dev01:     { x: 54,  y: 418, w: 158, h: 70, name: "dev01", sub: "工作站 · 跨区 via .254", ip: "10.92.20.50", aux: "dev01" },
     ldap01:    { x: 542, y: 218, w: 170, h: 62, name: "ldap01", sub: "OpenLDAP", ip: "10.92.30.10", aux: "ldap01" },
     db01:      { x: 758, y: 218, w: 194, h: 62, name: "db01", sub: "MariaDB", ip: "10.92.30.20", aux: "db01" },
     couchdb01: { x: 542, y: 313, w: 170, h: 62, name: "couchdb01", sub: "CouchDB 2.1.0", ip: "10.92.30.30", target: "couchdb01" },
@@ -40,11 +40,11 @@
   };
 
   const LINKS = [
-    { d: "M200,66 C232,66 242,76 268,78", watch: ["entry01"] },
-    { d: "M200,52 C320,14 540,14 690,52", watch: [] },
-    { d: "M432,78 L648,78", watch: ["entry01"] },
-    { d: "M700,112 C610,160 430,168 300,218", watch: ["solr01", "gitlab01", "entry01"] },
-    { d: "M790,112 C820,150 770,180 720,218", watch: ["couchdb01", "ftp01", "minio"] },
+    { d: "M200,66 C232,66 242,76 264,78", watch: ["entry01"] },
+    { d: "M200,52 C320,14 540,14 644,52", watch: [] },
+    { d: "M432,78 L644,78", watch: ["entry01"] },
+    { d: "M700,112 C610,150 430,160 330,188", watch: ["solr01", "gitlab01", "entry01"] },
+    { d: "M790,112 C820,150 780,165 730,188", watch: ["couchdb01", "ftp01", "minio"] },
   ];
 
   const AUX_CONTAINER = {
@@ -138,14 +138,34 @@
       </g>`).join("");
 
     const svg = `
-      <svg class="topo-svg" viewBox="0 0 1000 520" role="img" aria-label="靶场攻击拓扑">
+      <svg class="topo-svg" viewBox="0 0 1000 540" role="img" aria-label="靶场攻击拓扑">
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5"
+                  markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M0,0 L10,5 L0,10 z" fill="#2f5470"></path>
+          </marker>
+          <marker id="arrow-active" viewBox="0 0 10 10" refX="9" refY="5"
+                  markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M0,0 L10,5 L0,10 z" fill="#3ee0ff"></path>
+          </marker>
+          <marker id="arrow-hot" viewBox="0 0 10 10" refX="9" refY="5"
+                  markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M0,0 L10,5 L0,10 z" fill="#ff5d6c"></path>
+          </marker>
+        </defs>
         ${zone(232, 14, 748, 138, "", "", "")}
         <text class="zone-label" x="966" y="32" text-anchor="end">DMZ · 10.92.10.0/24</text>
         ${zone(30, 184, 460, 330, "zone-office", "办公运维区 · 10.92.20.0/24")}
         ${zone(518, 184, 462, 330, "zone-core", "核心服务区 · 10.92.30.0/24")}
         <text class="host-note" x="36" y="150">18080 → 80 / 2222 → 22</text>
         ${links}
+        <text class="link-label" x="224" y="58">18080</text>
+        <text class="link-label" x="430" y="24">2222</text>
+        <text class="link-label" x="505" y="70">跨区路由</text>
+        <text class="link-label" x="500" y="174">转发 / NAT</text>
+        <text class="link-label" x="760" y="174">转发 / NAT</text>
         ${nodes}
+        <text class="topo-footnote" x="40" y="534">dev01 跨区路由：10.92.10.0/24、10.92.30.0/24 → 10.92.20.254 (jump01)</text>
       </svg>`;
     $("#topology").innerHTML = svg;
     $$("#topology .node[data-target]").forEach((el) => {
@@ -169,6 +189,7 @@
       const active = watched.length > 0 && watched.some(isHot);
       const hot = watched.some((n) => statusOf(n) === "compromised");
       path.setAttribute("class", `link ${active ? "active" : ""} ${hot ? "hot" : ""} ${l.dashed ? "dashed" : ""}`);
+      path.setAttribute("marker-end", `url(#${hot ? "arrow-hot" : active ? "arrow-active" : "arrow"})`);
     });
   }
 
