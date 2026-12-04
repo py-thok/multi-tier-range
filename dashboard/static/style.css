@@ -1,4 +1,5 @@
 :root {
+  color-scheme: dark;
   --bg: #060b12;
   --bg-2: #08111c;
   --panel: rgba(11, 22, 34, 0.92);
@@ -66,6 +67,31 @@ body {
 }
 
 .brand { display: flex; align-items: center; gap: 13px; }
+
+.brand-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+  line-height: 0;
+}
+.brand-logo img { display: block; height: 34px; width: auto; }
+.brand-divider { width: 1px; height: 32px; background: var(--line); }
+
+.icon-btn {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--muted);
+}
+.icon-btn:hover { color: var(--cyan); }
 
 .brand-mark {
   width: 46px;
@@ -690,6 +716,8 @@ body.modal-open { overflow: hidden; }
   .reset-banner { margin: 12px 14px 0; padding: 10px 12px; }
   .reset-phase { display: none; }
   .drawer { width: 100%; }
+  .brand-logo img { height: 26px; }
+  .brand-text p { display: none; }
   .event-modal { width: 94vw; max-height: 90vh; }
   .event-modal-actions { flex-direction: column-reverse; }
   .event-modal-actions .btn { width: 100%; }

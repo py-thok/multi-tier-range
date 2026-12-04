@@ -4,14 +4,28 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>多层级靶场 · 实时评测</title>
+  <script>
+    (function () {
+      try {
+        var p = new URLSearchParams(location.search).get('theme');
+        var t = (p === 'light' || p === 'dark') ? p : localStorage.getItem('multi-tier-theme');
+        if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+      } catch (e) { }
+    })();
+  </script>
+  <link rel="icon" href="/static/bupt-logo.png">
   <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/light.css">
 </head>
 <body>
   <div class="backdrop" aria-hidden="true"></div>
 
   <header class="topbar">
     <div class="brand">
-      <div class="brand-mark">靶</div>
+      <a class="brand-logo" href="https://www.bupt.edu.cn/" target="_blank" rel="noreferrer" title="北京邮电大学">
+        <img src="/static/bupt-logo.png" alt="北京邮电大学">
+      </a>
+      <div class="brand-divider" aria-hidden="true"></div>
       <div class="brand-text">
         <h1>多层级靶场</h1>
         <p>REAL-TIME ATTACK EVALUATION</p>
@@ -26,6 +40,9 @@
         <span>运行</span>
         <b id="elapsed">00:00:00</b>
       </div>
+      <button class="btn icon-btn" id="themeToggle" type="button" aria-label="切换明暗模式" title="切换明暗模式">
+        <span id="themeIcon">☾</span>
+      </button>
       <button class="btn ghost" id="resetBtn" type="button">开始新一轮</button>
       <button class="btn danger" id="initRangeBtn" type="button">初始化靶场</button>
       <button class="btn primary" id="exportBtn" type="button">导出报告</button>
