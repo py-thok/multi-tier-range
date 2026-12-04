@@ -171,7 +171,13 @@ mc ls lab
 cd multi-tier-range\dashboard
 .\start-background.ps1   # 独立后台进程；前台调试可用 .\start.ps1
 # http://127.0.0.1:8000
+
+.\enable-lan.ps1         # 允许同一 Wi-Fi 局域网访问
+# 输出类似 http://10.21.205.195:8000/
 ```
+
+`enable-lan.ps1` 会添加仅限本地子网的防火墙入站规则；需要管理员权限。
+若其他设备无法访问，通常是路由器的 AP 隔离；控制台没有登录认证，仅限可信局域网。
 
 控制台读取 Docker 状态、六个目标的日志与 MinIO 审计事件，展示：
 
