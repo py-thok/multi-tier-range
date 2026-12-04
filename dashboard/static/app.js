@@ -669,8 +669,35 @@
     }
   }
 
+  // ------------------------------------------------------------ theme
+  function currentTheme() {
+    return document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
+  }
+
+  function applyTheme(theme, persist = true) {
+    const value = theme === "light" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", value);
+    if (persist) {
+      try { localStorage.setItem("multi-tier-theme", value); } catch (e) { }
+    }
+    const btn = $("#themeToggle");
+    const icon = $("#themeIcon");
+    if (btn && icon) {
+      const light = value === "light";
+      icon.textContent = light ? "☾" : "☀";
+      btn.title = light ? "切换到暗色模式" : "切换到明亮模式";
+      btn.setAttribute("aria-label", btn.title);
+    }
+  }
+
   // ------------------------------------------------------------ init
   function init() {
+    const urlTheme = new URLSearchParams(location.search).get("theme");
+    if (urlTheme === "light" || urlTheme === "dark") applyTheme(urlTheme, false);
+    else applyTheme(currentTheme(), false);
+    $("#themeToggle").addEventListener("click", () => {
+      applyTheme(currentTheme() === "light" ? "dark" : "light");
+    });
     buildTopology();
     $("#targets").addEventListener("click", (evt) => {
       const mark = evt.target.closest("[data-mark]");
