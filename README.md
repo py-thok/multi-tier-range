@@ -207,6 +207,15 @@ cd multi-tier-range\dashboard
 控制台和靶场是两套进程：页面打不开时先检查 `range-*` 容器是否运行；如果容器正常，
 重新运行 `start-background.ps1` 即可，不需要重置靶场。
 
+同一 Wi-Fi 局域网访问：
+
+```powershell
+.\dashboard\enable-lan.ps1
+# 输出类似 http://10.21.205.195:8000/
+```
+
+脚本会添加仅限本地子网的防火墙入站规则。控制台无登录认证，仅限可信局域网使用。
+
 ![实时评测控制台](dashboard/preview.png)
 
 > 预览图为一次完整攻击后的状态（6/6 Flag）；实际启动时从 0 开始。
