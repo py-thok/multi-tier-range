@@ -32,8 +32,17 @@ cd multi-tier-range
 
 ```powershell
 cd multi-tier-range\dashboard
+.\start-background.ps1   # 独立后台进程，关闭终端后仍运行
+```
+
+`start.ps1` 是前台模式，关闭终端或结束父会话时控制台会随之停止；
+如果只是临时演示可以用它：
+
+```powershell
 .\start.ps1
 ```
+
+后台模式的日志在 `dashboard.out.log` / `dashboard.err.log`，PID 在 `dashboard.pid`。
 
 或 Linux：
 
@@ -139,6 +148,11 @@ sh start.sh
 | GET | `/api/health` | 控制台健康检查 |
 
 ## 7. 注意
+
+- 控制台和靶场是两套进程：`range-*` 容器由 Docker 管理；控制台是宿主机上的 Python 进程。
+  如果页面打不开但容器还在运行，重新执行 `.\start-background.ps1` 即可，
+  不需要重置靶场。
+- 前台 `start.ps1` 会随终端/父进程退出而停止；长期运行请用 `start-background.ps1`。
 
 - 控制台必须先于攻击启动，才会捕获本轮日志；事件不回溯历史日志。
 - 点击“开始新一轮”只清空评测状态，不重置靶场；恢复靶场请点击“初始化靶场”

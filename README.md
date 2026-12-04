@@ -110,7 +110,7 @@ cd multi-tier-range
 .\scripts\verify.ps1      # 运行验收检查
 
 # 另开一个终端启动实时评测控制台
-.\dashboard\start.ps1     # http://127.0.0.1:8000
+.\dashboard\start-background.ps1   # http://127.0.0.1:8000
 ```
 
 启动后：
@@ -200,9 +200,12 @@ LDAP 用户描述中包含服务账号口令；CouchDB `notes` 库记录备份�
 
 ```powershell
 cd multi-tier-range\dashboard
-.\start.ps1
+.\start-background.ps1   # 独立后台进程；也可用 .\start.ps1 前台运行
 # 打开 http://127.0.0.1:8000
 ```
+
+控制台和靶场是两套进程：页面打不开时先检查 `range-*` 容器是否运行；如果容器正常，
+重新运行 `start-background.ps1` 即可，不需要重置靶场。
 
 ![实时评测控制台](dashboard/preview.png)
 
