@@ -169,7 +169,7 @@ mc ls lab
 
 ```powershell
 cd multi-tier-range\dashboard
-.\start.ps1
+.\start-background.ps1   # 独立后台进程；前台调试可用 .\start.ps1
 # http://127.0.0.1:8000
 ```
 
